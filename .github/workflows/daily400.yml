@@ -1,20 +1,12 @@
-name: Update official 00400A holdings
+name: Update 00400A holdings (etfinfo)
+
+# NOTE: Source switched from Cathay official API (Akamai 403 on GitHub
+# datacenter IPs since 2026-12-12) to etfinfo.tw, a third-party aggregator.
+# Data is NOT official. Historical backfill is not available from etfinfo;
+# run the original Cathay script locally once to backfill before switching.
 
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Run mode"
-        required: true
-        default: "latest"
-        type: choice
-        options:
-          - latest
-          - backfill
-      start_date:
-        description: "Backfill start date (YYYY-MM-DD)"
-        required: false
-        default: "2026-04-09"
 
   schedule:
     # Weekdays 18:30 Asia/Taipei = 10:30 UTC
@@ -39,379 +31,139 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch official 00400A data
-        env:
-          RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'latest' }}
-          START_DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.start_date || '2026-04-09' }}
+      - name: Fetch 00400A holdings from etfinfo.tw (unofficial)
         run: |
           python - <<'PY'
           import json
-          import math
-          import os
-          import time
-          from datetime import date, datetime, timedelta
+          import re
+          from datetime import date
           from pathlib import Path
-          from urllib.error import HTTPError, URLError
-          from urllib.parse import urlencode
           from urllib.request import Request, urlopen
 
-          FUND_CODE = "EA"
           ETF_CODE = "00400A"
-          BASE = "https://cwapi.cathaysite.com.tw/api/ETF/"
-          SOURCE = "https://www.cathaysite.com.tw/ETF/detail/EEA?tab=etf3"
-
-          RUN_MODE = os.environ.get("RUN_MODE", "latest")
-          START_DATE = os.environ.get("START_DATE", "2026-04-09")
-
+          SOURCE = "https://etfinfo.tw/etf/00400A/holdings"
           OUT_DIR = Path("data/00400a")
           OUT_DIR.mkdir(parents=True, exist_ok=True)
 
           HEADERS = {
-              "Accept": "application/json, text/plain, */*",
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                             "AppleWebKit/537.36 Chrome/154 Safari/537.36",
-              "Referer": "https://www.cathaysite.com.tw/",
-              "Origin": "https://www.cathaysite.com.tw",
+              "Accept": "text/html,application/xhtml+xml",
+              "Accept-Language": "zh-TW,zh;q=0.9",
           }
 
-          def api(endpoint, d):
-              qs = urlencode({
-                  "FundCode": FUND_CODE,
-                  "SearchDate": d,
-                  "status": 1,
-              })
-              url = f"{BASE}{endpoint}?{qs}"
-              req = Request(url, headers=HEADERS)
+          req = Request(SOURCE, headers=HEADERS)
+          with urlopen(req, timeout=30) as resp:
+              html = resp.read().decode("utf-8", errors="ignore")
 
-              try:
-                  with urlopen(req, timeout=30) as r:
-                      raw = r.read().decode("utf-8")
-              except HTTPError as e:
-                  body = e.read(1000).decode("utf-8", "replace")
-                  raise RuntimeError(f"{endpoint} HTTP {e.code} {d}: {body[:500]}")
-              except URLError as e:
-                  raise RuntimeError(f"{endpoint} URL error {d}: {e}")
+          # Snapshot date from meta description: 最新持股快照（YYYY-MM-DD）
+          m = re.search(r"最新持股快照（(\d{4}-\d{2}-\d{2})）", html)
+          if not m:
+              raise RuntimeError("etfinfo snapshot date not found; page layout may have changed")
+          snap_date = m.group(1)
+          if snap_date > date.today().isoformat():
+              raise RuntimeError(f"etfinfo snapshot date {snap_date} is in the future")
 
-              obj = json.loads(raw)
+          # Holdings live in the Nuxt SSR payload (__NUXT_DATA__), a devalue
+          # array where object values are indices into the array.
+          m = re.search(r'id="__NUXT_DATA__">(.*?)</script>', html, re.S)
+          if not m:
+              raise RuntimeError("__NUXT_DATA__ payload not found; page layout may have changed")
+          arr = json.loads(m.group(1))
 
-              # Cathay returnCode 4005 = 查無資料.
-              # Treat it as an empty result (holiday / no position), not as a fatal error.
-              if str(obj.get("returnCode")) == "4005":
-                  print(f"skip {d} {endpoint}: no data")
-                  return []
+          def deref(v):
+              # One hop only: arr[index] is the literal value (which may
+              # itself be a small int, e.g. weight 1.0 stored as 1).
+              if isinstance(v, int) and 0 <= v < len(arr):
+                  return arr[v]
+              return v
 
-              if not obj.get("success") or str(obj.get("returnCode")) != "2000":
-                  raise RuntimeError(
-                      f"{endpoint} API failed {d}: {json.dumps(obj, ensure_ascii=False)[:1000]}"
-                  )
-
-              result = obj.get("result")
-              return result if isinstance(result, list) else []
-
-          def clean(v):
-              if v is None:
-                  return ""
-              return " ".join(str(v).split())
-
-          def number(v):
-              if v in (None, ""):
-                  return 0
-              s = str(v).replace(",", "").strip()
-              try:
-                  n = float(s)
-              except ValueError:
-                  return 0
-              return int(n) if n.is_integer() else n
-
-          def weight(v):
-              if v in (None, ""):
-                  return 0.0
-              s = str(v).strip()
-              if s.endswith("%"):
-                  s = s[:-1]
-              n = float(s) / 100.0
-              if not math.isfinite(n) or n < -3 or n > 3:
-                  raise ValueError(f"Invalid weight: {v}")
-              return n
-
-          def fetch_day(d):
-              stocks_raw = api("GetETFDetailStockList", d)
-
-              # No stock rows => holiday / no published data for that date.
-              if not stocks_raw:
-                  return None
-
-              futures_raw = api("GetETFDetailFutureList", d)
-              options_raw = api("GetETFOptionList", d)
-
-              stocks = []
-              seen_stocks = set()
-
-              for x in stocks_raw:
-                  code = clean(x.get("stockCode"))
-                  name = clean(x.get("stockName"))
-                  shares = number(x.get("volumn"))
-                  w = weight(x.get("weights"))
-
-                  if not (len(code) == 4 and code.isdigit()):
-                      raise ValueError(f"Invalid stock code {d}: {code}")
-                  if code in seen_stocks:
-                      raise ValueError(f"Duplicate stock {d}: {code}")
-                  if not name or shares <= 0 or w < 0 or w > 1:
-                      raise ValueError(f"Invalid stock row {d}: {x}")
-
-                  seen_stocks.add(code)
-                  stocks.append({
-                      "type": "股票",
-                      "code": code,
-                      "name": name,
-                      "shares": shares,
-                      "weight": w,
-                  })
-
-              futures = []
-              for idx, x in enumerate(futures_raw):
-                  root = clean(
-                      x.get("future_No")
-                      or x.get("futureNo")
-                      or x.get("futures_No")
-                      or x.get("fT_No")
-                      or x.get("futureCode")
-                      or x.get("code")
-                      or "FUT"
-                  )
-                  month_raw = clean(
-                      x.get("future_Date")
-                      or x.get("futureDate")
-                      or x.get("futures_Date")
-                      or x.get("fT_Date")
-                      or x.get("contractMonth")
-                      or x.get("month")
-                      or ""
-                  )
-                  month = "".join(ch for ch in month_raw if ch.isdigit())
-
-                  name = clean(
-                      x.get("fT_Name")
-                      or x.get("future_Name")
-                      or x.get("futureName")
-                      or x.get("name")
-                      or root
-                  )
-                  qty = number(
-                      x.get("volumn")
-                      if x.get("volumn") is not None else
-                      x.get("volume")
-                      if x.get("volume") is not None else
-                      x.get("qty")
-                      if x.get("qty") is not None else
-                      x.get("quantity")
-                      if x.get("quantity") is not None else
-                      x.get("position")
-                      if x.get("position") is not None else
-                      x.get("contracts")
-                      if x.get("contracts") is not None else 0
-                  )
-                  w = weight(
-                      x.get("weight")
-                      if x.get("weight") is not None else
-                      x.get("weights")
-                      if x.get("weights") is not None else
-                      x.get("ratio")
-                      if x.get("ratio") is not None else 0
-                  )
-
-                  code = "-".join(v for v in [root, month] if v) or f"FUT-{idx}"
-
-                  futures.append({
-                      "type": "期貨",
-                      "code": code,
-                      "name": " ".join(v for v in [name, month_raw] if v),
-                      "shares": qty,
-                      "weight": w,
-                  })
-
-              options = []
-              for idx, x in enumerate(options_raw):
-                  root = clean(
-                      x.get("option_No")
-                      or x.get("optionNo")
-                      or x.get("optionCode")
-                      or x.get("code")
-                      or "TXO"
-                  )
-                  month_raw = clean(
-                      x.get("option_Date")
-                      or x.get("optionDate")
-                      or x.get("contractMonth")
-                      or x.get("month")
-                      or ""
-                  )
-                  month = "".join(ch for ch in month_raw if ch.isdigit())
-
-                  cp = clean(
-                      x.get("callPut")
-                      or x.get("call_Put")
-                      or x.get("cp")
-                      or x.get("type")
-                      or ""
-                  ).upper()
-
-                  if cp == "CALL":
-                      cp = "C"
-                  elif cp == "PUT":
-                      cp = "P"
-
-                  strike = number(
-                      x.get("strike_Price")
-                      if x.get("strike_Price") is not None else
-                      x.get("strikePrice")
-                      if x.get("strikePrice") is not None else
-                      x.get("strike")
-                      if x.get("strike") is not None else 0
-                  )
-
-                  qty = number(
-                      x.get("volumn")
-                      if x.get("volumn") is not None else
-                      x.get("volume")
-                      if x.get("volume") is not None else
-                      x.get("qty")
-                      if x.get("qty") is not None else
-                      x.get("quantity")
-                      if x.get("quantity") is not None else 0
-                  )
-
-                  w = weight(
-                      x.get("weight")
-                      if x.get("weight") is not None else
-                      x.get("weights")
-                      if x.get("weights") is not None else
-                      x.get("ratio")
-                      if x.get("ratio") is not None else 0
-                  )
-
-                  code_parts = [root, month, cp]
-                  if strike not in (0, "", None):
-                      code_parts.append(str(strike))
-                  code = "-".join(v for v in code_parts if v) or f"OPT-{idx}"
-
-                  raw_name = clean(
-                      x.get("fT_Name")
-                      or x.get("option_Name")
-                      or x.get("optionName")
-                      or x.get("name")
-                      or root
-                  )
-
-                  options.append({
-                      "type": "選擇權",
-                      "code": code,
-                      "name": " ".join(
-                          str(v) for v in [raw_name, month_raw, cp, strike]
-                          if v not in ("", 0, None)
-                      ),
-                      "shares": qty,
-                      # Keep official API sign exactly as returned.
-                      "weight": w,
-                  })
-
-              positions = sorted(
-                  stocks + futures + options,
-                  key=lambda x: (-x["weight"], x["code"])
-              )
-
-              return {
-                  "etf": ETF_CODE,
-                  "date": d,
-                  "source": SOURCE,
-                  "apiSource": BASE,
-                  "stockCount": len(stocks),
-                  "futureCount": len(futures),
-                  "optionCount": len(options),
-                  "stockAllocation": sum(x["weight"] for x in stocks),
-                  "futureAllocation": sum(x["weight"] for x in futures),
-                  "optionAllocation": sum(x["weight"] for x in options),
-                  "holdings": stocks,
-                  "futures": futures,
-                  "options": options,
-                  "positions": positions,
+          stocks_by_code = {}
+          for item in arr:
+              if not (isinstance(item, dict)
+                      and {"code", "name", "weight", "shares"} <= set(item)):
+                  continue
+              code = deref(item["code"])
+              name = deref(item["name"])
+              weight = deref(item["weight"])   # percent, e.g. 11.36
+              shares = deref(item["shares"])
+              if not (isinstance(code, str)
+                      and re.fullmatch(r"[0-9A-Z]{4,6}", code)
+                      and isinstance(name, str)
+                      and isinstance(weight, (int, float))
+                      and isinstance(shares, (int, float))):
+                  continue
+              stocks_by_code[code] = {
+                  "type": "股票",
+                  "code": code,
+                  "name": name,
+                  "shares": int(shares),
+                  "weight": round(weight / 100, 6),
               }
 
-          def write_payload(payload):
-              encoded = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-              d = payload["date"]
-              (OUT_DIR / f"{d}.json").write_text(encoded, encoding="utf-8")
-              (OUT_DIR / "latest.json").write_text(encoded, encoding="utf-8")
-              print(
-                  d,
-                  "stocks=", payload["stockCount"],
-                  "futures=", payload["futureCount"],
-                  "options=", payload["optionCount"],
-                  "positions=", len(payload["positions"]),
-              )
+          stocks = sorted(stocks_by_code.values(),
+                          key=lambda x: (-x["weight"], x["code"]))
 
-          def latest_mode():
-              d = date.today()
-              for _ in range(12):
-                  ds = d.isoformat()
-                  if d.weekday() < 5:
-                      payload = fetch_day(ds)
-                      if payload:
-                          write_payload(payload)
-                          return
-                  d -= timedelta(days=1)
-                  time.sleep(0.15)
-              raise RuntimeError("No official 00400A data found in last 12 days")
+          # Sanity checks: fail loudly instead of writing bad data.
+          total = sum(x["weight"] for x in stocks)
+          if len(stocks) < 40:
+              raise RuntimeError(f"only {len(stocks)} holdings parsed; layout may have changed")
+          if not (0.5 < total < 1.05):
+              raise RuntimeError(f"stock allocation sum {total:.4f} out of range")
 
-          def backfill_mode():
-              start = datetime.strptime(START_DATE, "%Y-%m-%d").date()
-              end = date.today()
+          payload = {
+              "etf": ETF_CODE,
+              "date": snap_date,
+              "source": SOURCE,
+              "apiSource": SOURCE,
+              "sourceNote": "非官方來源：etfinfo.tw 第三方彙整（國泰官方 API 封鎖 datacenter IP 後改用）；僅含股票，不含期貨/選擇權",
+              "stockCount": len(stocks),
+              "futureCount": 0,
+              "optionCount": 0,
+              "stockAllocation": round(total, 6),
+              "futureAllocation": 0,
+              "optionAllocation": 0,
+              "holdings": stocks,
+              "futures": [],
+              "options": [],
+              "positions": stocks,
+          }
 
-              current = start
-              latest_payload = None
-              written = 0
+          # Do not regress latest.json or overwrite an official snapshot
+          # for the same date (e.g. from the one-time local backfill).
+          latest_path = OUT_DIR / "latest.json"
+          if latest_path.exists():
+              try:
+                  existing = json.loads(latest_path.read_text(encoding="utf-8"))
+              except Exception:
+                  existing = {}
+              if existing.get("date", "") > snap_date:
+                  print(f"existing latest {existing['date']} newer than etfinfo {snap_date}; skip")
+                  raise SystemExit(0)
 
-              while current <= end:
-                  if current.weekday() < 5:
-                      ds = current.isoformat()
-                      payload = fetch_day(ds)
+          date_path = OUT_DIR / f"{snap_date}.json"
+          if date_path.exists():
+              try:
+                  existing_day = json.loads(date_path.read_text(encoding="utf-8"))
+              except Exception:
+                  existing_day = {}
+              if "etfinfo" not in str(existing_day.get("source", "")):
+                  print(f"{snap_date}.json already exists from official source; keep it, update latest only if newer")
+                  if latest_path.exists():
+                      cur = json.loads(latest_path.read_text(encoding="utf-8"))
+                      if cur.get("date", "") >= snap_date:
+                          raise SystemExit(0)
+                  latest_path.write_text(
+                      date_path.read_text(encoding="utf-8"), encoding="utf-8")
+                  raise SystemExit(0)
 
-                      if payload:
-                          encoded = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-                          (OUT_DIR / f"{ds}.json").write_text(encoded, encoding="utf-8")
-                          latest_payload = payload
-                          written += 1
-                          print(
-                              "saved",
-                              ds,
-                              "stocks=", payload["stockCount"],
-                              "futures=", payload["futureCount"],
-                              "options=", payload["optionCount"],
-                          )
-
-                      time.sleep(0.20)
-
-                  current += timedelta(days=1)
-
-              if not latest_payload:
-                  raise RuntimeError("Backfill produced no data")
-
-              latest_encoded = json.dumps(
-                  latest_payload,
-                  ensure_ascii=False,
-                  indent=2
-              ) + "\n"
-              (OUT_DIR / "latest.json").write_text(latest_encoded, encoding="utf-8")
-              print("Backfill complete:", written, "dates; latest =", latest_payload["date"])
-
-          if RUN_MODE == "backfill":
-              backfill_mode()
-          else:
-              latest_mode()
+          encoded = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+          date_path.write_text(encoded, encoding="utf-8")
+          latest_path.write_text(encoded, encoding="utf-8")
+          print(snap_date, "stocks=", len(stocks), "allocation=", round(total, 4))
           PY
 
-      - name: Save verified snapshots
+      - name: Save snapshots
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -420,6 +172,10 @@ jobs:
             echo "No changes"
             exit 0
           fi
-          git commit -m "Update official 00400A holdings"
-          git pull --rebase
-          git push
+          git commit -m "Update 00400A holdings (etfinfo)"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            echo "push attempt $i failed; retrying"
+            sleep 10
+          done
+          exit 1
