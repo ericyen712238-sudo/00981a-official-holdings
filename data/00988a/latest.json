@@ -1,75 +1,75 @@
 {
   "etf": "00988A",
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "source": "https://www.ezmoney.com.tw/ETF/Fund/Info?fundCode=61YTW&tabName=basic#asset",
   "stockCount": 32,
-  "stockAllocation": 0.9453,
+  "stockAllocation": 0.9506999999999999,
   "holdings": [
     {
       "code": "SPCX US",
       "name": "SPACE EXPLORATION TECHN-CL A",
       "shares": 665000,
-      "weight": 0.0924
+      "weight": 0.0913
     },
     {
       "code": "ANT US",
       "name": "ANTHROPIC PBC-CL A",
       "shares": 585157,
-      "weight": 0.08109999999999999
+      "weight": 0.0782
     },
     {
       "code": "PLTR US",
       "name": "PALANTIR TECHNOLOGIES INC-A",
       "shares": 410000,
-      "weight": 0.07629999999999999
+      "weight": 0.076
     },
     {
       "code": "PANW US",
       "name": "PALO ALTO NETWORKS INC",
       "shares": 160000,
-      "weight": 0.07200000000000001
+      "weight": 0.0722
     },
     {
       "code": "NTSK US",
       "name": "NETSKOPE INC-CL A",
       "shares": 1700000,
-      "weight": 0.0617
-    },
-    {
-      "code": "NET US",
-      "name": "CLOUDFLARE INC - CLASS A",
-      "shares": 120000,
-      "weight": 0.0425
-    },
-    {
-      "code": "BE US",
-      "name": "BLOOM ENERGY CORP- A",
-      "shares": 210000,
-      "weight": 0.0404
-    },
-    {
-      "code": "APP US",
-      "name": "APPLOVIN CORP-CLASS A",
-      "shares": 88000,
-      "weight": 0.0395
-    },
-    {
-      "code": "OKTA US",
-      "name": "OKTA INC",
-      "shares": 190000,
-      "weight": 0.0395
+      "weight": 0.06269999999999999
     },
     {
       "code": "3443",
       "name": "創意",
       "shares": 240000,
-      "weight": 0.0394
+      "weight": 0.042800000000000005
+    },
+    {
+      "code": "NET US",
+      "name": "CLOUDFLARE INC - CLASS A",
+      "shares": 120000,
+      "weight": 0.0424
+    },
+    {
+      "code": "OKTA US",
+      "name": "OKTA INC",
+      "shares": 190000,
+      "weight": 0.0409
+    },
+    {
+      "code": "BE US",
+      "name": "BLOOM ENERGY CORP- A",
+      "shares": 210000,
+      "weight": 0.038900000000000004
+    },
+    {
+      "code": "APP US",
+      "name": "APPLOVIN CORP-CLASS A",
+      "shares": 88000,
+      "weight": 0.038599999999999995
     },
     {
       "code": "CRWD US",
       "name": "CROWDSTRIKE HOLDINGS INC - A",
       "shares": 130000,
-      "weight": 0.030299999999999997
+      "weight": 0.0304
     },
     {
       "code": "3697 JP",
@@ -87,79 +87,79 @@
       "code": "MSFT US",
       "name": "MICROSOFT CORP(微軟公司)",
       "shares": 60000,
-      "weight": 0.025
+      "weight": 0.0246
     },
     {
       "code": "AMZN US",
       "name": "AMAZON.COM INC(亞馬遜公司)",
       "shares": 100000,
-      "weight": 0.0246
-    },
-    {
-      "code": "SNOW US",
-      "name": "SNOWFLAKE INC-CLASS A(Snowflake公司)",
-      "shares": 80000,
-      "weight": 0.0217
+      "weight": 0.024300000000000002
     },
     {
       "code": "MRNA US",
       "name": "MODERNA INC",
       "shares": 100000,
-      "weight": 0.021099999999999997
+      "weight": 0.0223
     },
     {
-      "code": "3017",
-      "name": "奇鋐",
-      "shares": 310000,
-      "weight": 0.0206
+      "code": "SNOW US",
+      "name": "SNOWFLAKE INC-CLASS A(Snowflake公司)",
+      "shares": 80000,
+      "weight": 0.0216
     },
     {
       "code": "3711",
       "name": "日月光投控",
       "shares": 1500000,
-      "weight": 0.0203
+      "weight": 0.021
+    },
+    {
+      "code": "3017",
+      "name": "奇鋐",
+      "shares": 310000,
+      "weight": 0.0209
+    },
+    {
+      "code": "6324 JP",
+      "name": "HARMONIC DRIVE SYSTEMS INC.6324jp",
+      "shares": 520000,
+      "weight": 0.0202
     },
     {
       "code": "META US",
       "name": "META PLATFORMS INC(Meta平台公司)",
       "shares": 30000,
-      "weight": 0.0197
+      "weight": 0.0192
     },
     {
       "code": "SAIL US",
       "name": "SAILPOINT INC",
       "shares": 750000,
-      "weight": 0.0189
-    },
-    {
-      "code": "6324 JP",
-      "name": "HARMONIC DRIVE SYSTEMS INC.6324jp",
-      "shares": 405000,
-      "weight": 0.0151
+      "weight": 0.018799999999999997
     },
     {
       "code": "2454",
       "name": "聯發科",
       "shares": 157000,
-      "weight": 0.0149
+      "weight": 0.0155
     },
     {
       "code": "COHR US",
       "name": "COHERENT INC",
       "shares": 64569,
-      "weight": 0.0146
+      "weight": 0.014199999999999999
     },
     {
       "code": "AMD US",
       "name": "ADVANCED MICRO DEVICES.amd us(超微半導體公司)",
       "shares": 27000,
-      "weight": 0.0118
+      "weight": 0.011399999999999999
     },
     {
       "code": "GOOGL US",
       "name": "ALPHABET INC-CL A(Alphabet公司)",
       "shares": 44000,
-      "weight": 0.0115
+      "weight": 0.011200000000000002
     },
     {
       "code": "ATEN US",
@@ -168,34 +168,34 @@
       "weight": 0.0067
     },
     {
-      "code": "CBRS US",
-      "name": "CEREBRAS SYSTEMS INC - A",
-      "shares": 60000,
-      "weight": 0.0067
-    },
-    {
       "code": "2383",
       "name": "台光電",
       "shares": 70000,
-      "weight": 0.0060999999999999995
+      "weight": 0.006500000000000001
     },
     {
-      "code": "009150 KS",
-      "name": "Samsung Electro-Mechanics co(009150 ks)",
-      "shares": 9000,
-      "weight": 0.005600000000000001
+      "code": "CBRS US",
+      "name": "CEREBRAS SYSTEMS INC - A",
+      "shares": 60000,
+      "weight": 0.0063
     },
     {
       "code": "3037",
       "name": "欣興",
       "shares": 353000,
-      "weight": 0.0053
+      "weight": 0.0058
+    },
+    {
+      "code": "009150 KS",
+      "name": "Samsung Electro-Mechanics co(009150 ks)",
+      "shares": 9000,
+      "weight": 0.0055000000000000005
     },
     {
       "code": "6532 JP",
       "name": "BAYCURRENT CONSULTING INC",
       "shares": 60000,
-      "weight": 0.0051
+      "weight": 0.005
     }
   ]
 }
